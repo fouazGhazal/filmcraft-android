@@ -1,5 +1,12 @@
 package io.github.artcraftandroid.filmcraft.ui
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.util.Base64
+import java.io.ByteArrayOutputStream
+import io.github.artcraftandroid.filmcraft.mcp.McpService
+import io.github.artcraftandroid.filmcraft.engine.toBitmap
 import io.github.artcraftandroid.filmcraft.mcp.McpProtocol
 import io.github.artcraftandroid.filmcraft.mcp.McpServer
 import kotlinx.coroutines.runBlocking
@@ -220,7 +227,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), EditorHost {
             runCatching {
                 val engine = getApplication<FilmcraftApplication>().engine.await().getOrThrow()
                 McpServer.onCommand = { viewModelScope.launch { editor?.refresh() } }
-                McpServer.start(McpProtocol { id, params ->
+                val app = getApplication<FilmcraftApplication>()
+                val prefs = app.getSharedPreferences("mcp", Context.MODE_PRIVATE)
+                val token = prefs.getString("token", null) ?: McpServer.newToken().also { prefs.edit().putString("token", it).apply() }
+                val see = { seconds: Double ->
+                    runBlocking {
+                        engine.command {
+                            val picture = renderer().frame((seconds * 254_016_000_000.0).toLong(), 640u, false, null).toBitmap() ?: error("No picture")
+                            val bytes = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                            Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                        }
+                    }
+                }
+                app.startForegroundService(Intent(app, McpService::class.java))
+                McpServer.start(token, McpProtocol(see) { id, params ->
                     // in turn with the edits made on screen
                     runBlocking { engine.command { execute(id, params) } }.also { McpServer.onCommand?.invoke() }
                 })

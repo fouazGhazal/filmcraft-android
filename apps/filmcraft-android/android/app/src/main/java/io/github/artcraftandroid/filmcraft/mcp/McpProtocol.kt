@@ -4,7 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The MCP messages FilmCraft answers. [execute] runs an engine command and returns its JSON. */
-class McpProtocol(private val execute: (id: String, params: String) -> String) {
+class McpProtocol(
+    private val frame: ((seconds: Double) -> String)? = null,
+    private val execute: (id: String, params: String) -> String,
+) {
     /** The reply to one JSON-RPC message, or null when it needs none (a notification). */
     fun handle(body: String): String? {
         val request = try { JSONObject(body) } catch (e: Exception) { return error(JSONObject.NULL, -32700, "Parse error") }
@@ -20,7 +23,8 @@ class McpProtocol(private val execute: (id: String, params: String) -> String) {
                 .put(tool("list_commands", "List every FilmCraft editing command and its parameters.", JSONObject()))
                 .put(tool("execute", "Run one FilmCraft editing command.", JSONObject()
                     .put("id", JSONObject().put("type", "string"))
-                    .put("params", JSONObject().put("type", "object")), "id")))
+                    .put("params", JSONObject().put("type", "object")), "id"))
+                .apply { if (frame != null) put(tool("see_frame", "See the edited video at a time in seconds, as a picture.", JSONObject().put("seconds", JSONObject().put("type", "number")), "seconds")) })
             "tools/call" -> call(params) ?: return error(id, -32602, "Unknown tool or missing command id")
             else -> return error(id, -32601, "Method not found")
         }
@@ -29,6 +33,7 @@ class McpProtocol(private val execute: (id: String, params: String) -> String) {
 
     private fun call(params: JSONObject): JSONObject? {
         val args = params.optJSONObject("arguments") ?: JSONObject()
+        if (params.optString("name") == "see_frame") return picture(args.optDouble("seconds", 0.0))
         val (command, input) = when (params.optString("name")) {
             "list_commands" -> "command.list" to "{}"
             "execute" -> args.optString("id").ifBlank { return null } to (args.optJSONObject("params") ?: JSONObject()).toString()
@@ -37,6 +42,18 @@ class McpProtocol(private val execute: (id: String, params: String) -> String) {
         var failed = false
         val text = try { execute(command, input) } catch (e: Exception) { failed = true; e.message ?: "Command failed" }
         return JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", text))).put("isError", failed)
+    }
+
+    private fun picture(seconds: Double): JSONObject? {
+        val render = frame ?: return null
+        var failed = false
+        val content = try {
+            JSONObject().put("type", "image").put("mimeType", "image/jpeg").put("data", render(seconds.coerceAtLeast(0.0)))
+        } catch (e: Exception) {
+            failed = true
+            JSONObject().put("type", "text").put("text", e.message ?: "No picture")
+        }
+        return JSONObject().put("content", JSONArray().put(content)).put("isError", failed)
     }
 
     private fun tool(name: String, description: String, properties: JSONObject, vararg required: String) = JSONObject()

@@ -19,11 +19,12 @@ object McpServer {
         private set
     private var socket: ServerSocket? = null
 
+    fun newToken(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
     @Synchronized
-    fun start(protocol: McpProtocol): String {
+    fun start(secret: String, protocol: McpProtocol): String {
         token?.let { return it }
         val server = ServerSocket(PORT, 8, InetAddress.getByName("127.0.0.1"))
-        val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         socket = server
         token = secret
         thread(isDaemon = true, name = "mcp") {
@@ -69,8 +70,9 @@ object McpServer {
             headers[h.substringBefore(':').lowercase()] = h.substringAfter(':').trim()
         }
         // browsers send Origin: web pages get nothing
-        if (headers["origin"] != null || headers["authorization"] != "Bearer $secret") return reply("401 Unauthorized")
-        if (!start.startsWith("POST /mcp ")) return reply("405 Method Not Allowed")
+        val inPath = start.startsWith("POST /mcp/$secret ")
+        if (headers["origin"] != null || (!inPath && headers["authorization"] != "Bearer $secret")) return reply("401 Unauthorized")
+        if (!inPath && !start.startsWith("POST /mcp ")) return reply("405 Method Not Allowed")
         val length = headers["content-length"]?.toIntOrNull() ?: return reply("411 Length Required")
         if (length !in 0..LIMIT) return reply("413 Payload Too Large")
         val body = ByteArray(length)

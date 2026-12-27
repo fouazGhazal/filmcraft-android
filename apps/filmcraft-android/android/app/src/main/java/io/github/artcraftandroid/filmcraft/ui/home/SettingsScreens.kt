@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.filmcraft.ui.home
 
+import io.github.artcraftandroid.filmcraft.mcp.McpService
 import androidx.compose.foundation.text.selection.SelectionContainer
 import io.github.artcraftandroid.filmcraft.mcp.McpServer
 import android.content.Intent
@@ -147,13 +148,14 @@ fun SettingsScreen(vm: AppViewModel) {
 @Composable
 private fun McpSection(vm: AppViewModel) {
     var token by remember { mutableStateOf(McpServer.token) }
+    val context = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(12.dp)) {
         Text("Claude (MCP)", style = FcType.Body, color = Fc.Body)
         Text(if (token == null) "Off" else "On, this phone only: http://127.0.0.1:${McpServer.PORT}/mcp", style = FcType.BodySmall, color = Fc.Detail)
         token?.let { SelectionContainer { Text("Token: $it", style = FcType.BodySmall, color = Fc.Detail) } }
         Spacer(Modifier.height(8.dp))
         DialogButton(if (token == null) "Turn on" else "Turn off", {
-            if (token == null) vm.startMcp { token = it } else { McpServer.stop(); token = null }
+            if (token == null) vm.startMcp { token = it } else { McpServer.stop(); context.stopService(Intent(context, McpService::class.java)); token = null }
         }, filled = token == null)
     }
 }
