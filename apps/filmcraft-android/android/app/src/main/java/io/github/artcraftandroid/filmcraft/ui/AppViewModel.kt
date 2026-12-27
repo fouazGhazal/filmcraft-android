@@ -1,5 +1,8 @@
 package io.github.artcraftandroid.filmcraft.ui
 
+import io.github.artcraftandroid.filmcraft.mcp.McpProtocol
+import io.github.artcraftandroid.filmcraft.mcp.McpServer
+import kotlinx.coroutines.runBlocking
 import android.app.Application
 import android.content.ContentValues
 import android.graphics.BitmapFactory
@@ -209,6 +212,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app), EditorHost {
         val (n, d) = shapes.minBy { (a, b) -> kotlin.math.abs(kotlin.math.ln(ratio / (a.toDouble() / b))) }
         val size = frameSizeFor(n.toUInt(), d.toUInt())
         return size[0].toInt() to size[1].toInt()
+    }
+
+    /** Let Claude edit through MCP; [onStarted] gets the secret token. */
+    fun startMcp(onStarted: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val engine = getApplication<FilmcraftApplication>().engine.await().getOrThrow()
+                McpServer.onCommand = { viewModelScope.launch { editor?.refresh() } }
+                McpServer.start(McpProtocol { id, params ->
+                    // in turn with the edits made on screen
+                    runBlocking { engine.command { execute(id, params) } }.also { McpServer.onCommand?.invoke() }
+                })
+            }.onSuccess(onStarted).onFailure { tell(it.userMessage) }
+        }
     }
 
     fun openProject(p: ProjectEntry) {

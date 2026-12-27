@@ -1,5 +1,7 @@
 package io.github.artcraftandroid.filmcraft.ui.home
 
+import androidx.compose.foundation.text.selection.SelectionContainer
+import io.github.artcraftandroid.filmcraft.mcp.McpServer
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -109,6 +111,7 @@ fun SettingsScreen(vm: AppViewModel) {
     }
     Page("Settings", { vm.back() }, "screen_settings") {
         Row48("About FilmCraft") { vm.show(Screen.About) }
+        McpSection(vm)
         if (stored.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
             Text("Downloaded for captions and speech", style = FcType.Label, color = Fc.Secondary, modifier = Modifier.padding(horizontal = 12.dp))
@@ -138,6 +141,20 @@ fun SettingsScreen(vm: AppViewModel) {
         ) {
             Text("It's downloaded again the next time it's needed.", style = FcType.Body, color = Fc.Body)
         }
+    }
+}
+
+@Composable
+private fun McpSection(vm: AppViewModel) {
+    var token by remember { mutableStateOf(McpServer.token) }
+    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Text("Claude (MCP)", style = FcType.Body, color = Fc.Body)
+        Text(if (token == null) "Off" else "On, this phone only: http://127.0.0.1:${McpServer.PORT}/mcp", style = FcType.BodySmall, color = Fc.Detail)
+        token?.let { SelectionContainer { Text("Token: $it", style = FcType.BodySmall, color = Fc.Detail) } }
+        Spacer(Modifier.height(8.dp))
+        DialogButton(if (token == null) "Turn on" else "Turn off", {
+            if (token == null) vm.startMcp { token = it } else { McpServer.stop(); token = null }
+        }, filled = token == null)
     }
 }
 
