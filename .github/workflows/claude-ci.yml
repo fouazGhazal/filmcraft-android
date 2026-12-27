@@ -1,0 +1,30 @@
+name: Claude CI
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude-mcp]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" >/dev/null
+      - name: Rust tests
+        run: cargo test -p filmcraft-android
+      - name: App tests and debug APK
+        working-directory: apps/filmcraft-android/android
+        run: ./gradlew testDebugUnitTest assembleDebug -Pfilmcraft.abis=arm64-v8a --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debug-apk
+          path: apps/filmcraft-android/android/app/build/outputs/apk/debug/*.apk
